@@ -90,7 +90,7 @@ def init_db():
             timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     ''')
-    # Receivable tracking tables (New Matrix Addition)
+    # Receivable tracking tables
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS receivable_ledger (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,8 +118,8 @@ def main_menu():
         print(f"{GREEN}{BOLD}========================================={RESET}")
         print(f"{GREEN}1.{WHITE} Blue Print Finance")
         print(f"{GREEN}2.{WHITE} Conclusion")
-        print(f"{GREEN}3.{WHITE} Saving")
-        print(f"{GREEN}4.{WHITE} Cash Flow")
+        print(f"{GREEN}3.{WHITE} Saving (Cash Flow Recording)")
+        print(f"{GREEN}4.{WHITE} Permanent Cash Flow Blueprint")
         print(f"{GREEN}5.{WHITE} Debt & Receivable Management")
         print(f"{GREEN}6.{WHITE} Check Debt Blueprint")
         print(f"{GREEN}0.{WHITE} Exit")
@@ -291,85 +291,157 @@ def menu_conclusion():
     input(f"\n{WHITE}Memory wiped. Press Enter to return to main menu...{RESET}")
 
 def menu_saving():
-    clear_screen()
-    print(f"{GREEN}{BOLD}[ MENU 3: CASH FLOW RECORDING ]{RESET}\n")
-    
+    while True:
+        clear_screen()
+        print(f"{GREEN}{BOLD}========================================={RESET}")
+        print(f"{WHITE}{BOLD}          CASH FLOW RECORDING            {RESET}")
+        print(f"{GREEN}{BOLD}========================================={RESET}")
+        print(f"{GREEN}01.{WHITE} Record Cash Inflow")
+        print(f"{GREEN}02.{WHITE} Record Cash Outflow")
+        print(f"{GREEN}03.{WHITE} Edit Cash Flow")
+        print(f"{GREEN}0.{WHITE} Back to Main Menu")
+        print(f"{GREEN}========================================={RESET}")
+        
+        sub_choice = input(f"\n{GREEN}Select an action:{RESET} ").strip()
+        
+        if sub_choice == '01':
+            clear_screen()
+            print(f"{GREEN}{BOLD}[ RECORD INFLOW ]{RESET}\n")
+            try:
+                amt_input = input(f"{WHITE}Enter Amount: Rp {RESET}").strip().replace(".", "").replace(",", "")
+                amount = float(amt_input)
+                description = input(f"{WHITE}Source: {RESET}").strip()
+                if description:
+                    conn = sqlite3.connect('finance_azkury.db')
+                    cursor = conn.cursor()
+                    cursor.execute("INSERT INTO cash_flow (type, amount, description) VALUES ('INFLOW', ?, ?)", (amount, description))
+                    conn.commit()
+                    conn.close()
+                    print(f"\n{GREEN}Inflow ledger entry saved permanently.{RESET}")
+                else:
+                    print(f"\n{YELLOW}Source field cannot be blank.{RESET}")
+            except ValueError:
+                print(f"\n{YELLOW}Invalid numerical matrix entry.{RESET}")
+            input(f"\n{WHITE}Press Enter to continue...{RESET}")
+            
+        elif sub_choice == '02':
+            clear_screen()
+            print(f"{GREEN}{BOLD}[ RECORD OUTFLOW ]{RESET}\n")
+            try:
+                amt_input = input(f"{WHITE}Enter Amount: Rp {RESET}").strip().replace(".", "").replace(",", "")
+                amount = float(amt_input)
+                description = input(f"{WHITE}Outflow to: {RESET}").strip()
+                if description:
+                    conn = sqlite3.connect('finance_azkury.db')
+                    cursor = conn.cursor()
+                    cursor.execute("INSERT INTO cash_flow (type, amount, description) VALUES ('OUTFLOW', ?, ?)", (amount, description))
+                    conn.commit()
+                    conn.close()
+                    print(f"\n{GREEN}Outflow ledger entry saved permanently.{RESET}")
+                else:
+                    print(f"\n{YELLOW}Outflow destination field cannot be blank.{RESET}")
+            except ValueError:
+                print(f"\n{YELLOW}Invalid numerical matrix entry.{RESET}")
+            input(f"\n{WHITE}Press Enter to continue...{RESET}")
+            
+        elif sub_choice == '03':
+            clear_screen()
+            print(f"{GREEN}{BOLD}[ EDIT CASH FLOW MATRIX ]{RESET}\n")
+            render_cash_flow_structure()
+            
+            target_input = input(f"\n{GREEN}Select edit (e.g., 1a, 2b): {RESET}").strip().lower()
+            if not target_input or len(target_input) < 2:
+                print(f"\n{YELLOW}Invalid formatting signature. Target missing layout properties.{RESET}")
+                input()
+                continue
+                
+            try:
+                # Memisahkan angka ID di depan dan karakter tipe di belakang (e.g. 12a -> ID=12, type=a)
+                prefix_char = target_input[-1]
+                real_id = int(target_input[:-1])
+                
+                expected_type = "INFLOW" if prefix_char == 'a' else "OUTFLOW" if prefix_char == 'b' else None
+                
+                if not expected_type:
+                    print(f"\n{YELLOW}Invalid modifier token. Use 'a' for Inflow or 'b' for Outflow.{RESET}")
+                    input()
+                    continue
+                
+                conn = sqlite3.connect('finance_azkury.db')
+                cursor = conn.cursor()
+                cursor.execute("SELECT id, type, amount, description FROM cash_flow WHERE id=? AND type=?", (real_id, expected_type))
+                current_record = cursor.fetchone()
+                
+                if current_record:
+                    print(f"\n{WHITE}Current Target Layout -> Type: {current_record[1]} | Desc: {current_record[3]}{RESET}")
+                    
+                    new_amt_str = input(f"{WHITE}Input new nominal (Leave empty to keep current): Rp {RESET}").strip().replace(".", "").replace(",", "")
+                    new_amount = float(new_amt_str) if new_amt_str else current_record[2]
+                    
+                    desc_prompt = "New Source: " if expected_type == "INFLOW" else "New Outflow to: "
+                    new_desc = input(f"{WHITE}{desc_prompt}{RESET}").strip()
+                    if not new_desc:
+                        new_desc = current_record[3]
+                        
+                    cursor.execute("UPDATE cash_flow SET amount=?, description=? WHERE id=?", (new_amount, new_desc, real_id))
+                    conn.commit()
+                    print(f"\n{GREEN}Database Overwrite: Cash Flow ID {target_input.upper()} updated successfully.{RESET}")
+                else:
+                    print(f"\n{YELLOW}Target Record signature mismatch. Modification rejected.{RESET}")
+                conn.close()
+            except (ValueError, IndexError):
+                print(f"\n{YELLOW}Parsing error. Ensure structural criteria matched (ex: 1a).{RESET}")
+            input(f"\n{WHITE}Press Enter to return...{RESET}")
+            
+        elif sub_choice == '0':
+            break
+
+def render_cash_flow_structure():
     conn = sqlite3.connect('finance_azkury.db')
     cursor = conn.cursor()
-    
-    print(f"{GREEN}1.{WHITE} Record Cash Inflow")
-    print(f"{GREEN}2.{WHITE} Record Cash Outflow")
-    print(f"{GREEN}0.{WHITE} Back")
-    
-    sub_choice = input(f"\n{GREEN}Select an action:{RESET} ").strip()
-    
-    if sub_choice not in ['1', '2']:
-        conn.close()
-        return
-
-    flow_type = "INFLOW" if sub_choice == '1' else "OUTFLOW"
-    clear_screen()
-    print(f"{GREEN}{BOLD}[ RECORD {flow_type} ]{RESET}\n")
-    
-    try:
-        amt_input = input(f"{WHITE}Enter Amount: Rp {RESET}").strip().replace(".", "").replace(",", "")
-        amount = float(amt_input)
-        description = input(f"{WHITE}Enter Description/Source: {RESET}").strip()
-        
-        cursor.execute("INSERT INTO cash_flow (type, amount, description) VALUES (?, ?, ?)", 
-                       (flow_type, amount, description))
-        conn.commit()
-        print(f"\n{GREEN}Ledger entry saved permanently to encrypted local matrix.{RESET}")
-    except ValueError:
-        print(f"\n{YELLOW}Invalid numerical matrix entry. Action aborted.{RESET}")
-        
+    cursor.execute("SELECT id, type, amount, description, timestamp FROM cash_flow ORDER BY id ASC")
+    rows = cursor.fetchall()
     conn.close()
-    input(f"\n{WHITE}Press Enter to continue...{RESET}")
+    
+    total_inflow = sum([r[2] for r in rows if r[1] == 'INFLOW'])
+    total_outflow = sum([r[2] for r in rows if r[1] == 'OUTFLOW'])
+    net_reserve = total_inflow - total_outflow
+    
+    # Visual Model Blueprint (Model Nomor 6)
+    print(f"{GREEN}{BOLD}─────────────────────────────────────────────────────────────────────────────────────────────{RESET}")
+    print(f" {WHITE}{BOLD}PERMANENT CASH FLOW ARCHITECTURE BLUEPRINT{RESET}")
+    print(f"{GREEN}─────────────────────────────────────────────────────────────────────────────────────────────{RESET}")
+    print(f"  {GREEN}[ TOTAL ACCUMULATED INFLOW: {format_rp(total_inflow)} ]{RESET}")
+    print(f"{GREEN}               │{RESET}")
+    print(f"{GREEN}               ▼{RESET}")
+    print(f"  {YELLOW}[ TOTAL ACCUMULATED OUTFLOW: {format_rp(total_outflow)} ]{RESET}")
+    print(f"{GREEN}               │{RESET}")
+    print(f"{GREEN}               ▼ (Net Liquidity Reserve Pipeline Flow){RESET}")
+    
+    color_reserve = GREEN if net_reserve >= 0 else YELLOW
+    print(f"  {color_reserve}[ NET LIQUIDITY RESERVE: {format_rp(net_reserve)} ]{RESET}")
+    print(f"{GREEN}─────────────────────────────────────────────────────────────────────────────────────────────{RESET}")
+    
+    # Sektor Uang Masuk dengan New Suffix format (1a, 2a, dst)
+    print(f"\n{GREEN}{BOLD}[ INFLOW HISTORY RECORDED (Prefix: ID + a) ]{RESET}")
+    inflows = [r for r in rows if r[1] == 'INFLOW']
+    if not inflows:
+        print(f"  {WHITE}No cash injection records logged.{RESET}")
+    for inf in inflows:
+        print(f"  {GREEN}ID: {inf[0]}a{RESET} | {WHITE}Source: {inf[3]:<18} | Value: {GREEN}{format_rp(inf[2])}{RESET} | {WHITE}TS: {inf[4]}{RESET}")
+        
+    # Sektor Uang Keluar dengan New Suffix format (1b, 2b, dst)
+    print(f"\n{YELLOW}{BOLD}[ OUTFLOW HISTORY RECORDED (Prefix: ID + b) ]{RESET}")
+    outflows = [r for r in rows if r[1] == 'OUTFLOW']
+    if not outflows:
+        print(f"  {WHITE}No operational drainage logs found.{RESET}")
+    for out in outflows:
+        print(f"  {GREEN}ID: {out[0]}b{RESET} | {WHITE}Outflow to: {out[3]:<14} | Value: {YELLOW}{format_rp(out[2])}{RESET} | {WHITE}TS: {out[4]}{RESET}")
 
 def menu_cash_flow():
     clear_screen()
-    print(f"{GREEN}{BOLD}[ MENU 4: PERMANENT LEDGER ARCHIVE ]{RESET}\n")
-    
-    conn = sqlite3.connect('finance_azkury.db')
-    cursor = conn.cursor()
-    cursor.execute("SELECT timestamp, type, amount, description FROM cash_flow ORDER BY timestamp DESC")
-    rows = cursor.fetchall()
-    
-    if not rows:
-        print(f"{YELLOW}No historical ledger tracking logs found in the database.{RESET}")
-    else:
-        print(f"{GREEN}┌─────────────────────┬───────────┬──────────────────────┬──────────────────────────┐{RESET}")
-        print(f"{GREEN}│ {WHITE}{BOLD}TIMESTAMP (UTC)    {GREEN}│ {WHITE}{BOLD}TYPE      {GREEN}│ {WHITE}{BOLD}AMOUNT (IDR)         {GREEN}│ {WHITE}{BOLD}DESCRIPTION              {GREEN}│{RESET}")
-        print(f"{GREEN}├─────────────────────┼───────────┼──────────────────────┼──────────────────────────┤{RESET}")
-        
-        total_inflow = 0
-        total_outflow = 0
-        
-        for row in rows:
-            ts, f_type, amt, desc = row
-            desc_str = desc[:24].ljust(24) if desc else "".ljust(24)
-            amt_str = format_rp(amt).ljust(20)
-            
-            if f_type == "INFLOW":
-                type_str = f"{GREEN}INFLOW {RESET}"
-                total_inflow += amt
-            else:
-                type_str = f"{YELLOW}OUTFLOW{RESET}"
-                total_outflow += amt
-                
-            print(f"{GREEN}│{WHITE} {ts} {GREEN}│{RESET} {type_str} {GREEN}│{WHITE} {amt_str} {GREEN}│{WHITE} {desc_str} {GREEN}│{RESET}")
-            
-        print(f"{GREEN}├─────────────────────┴───────────┴──────────────────────┴──────────────────────────┤{RESET}")
-        net_reserve = total_inflow - total_outflow
-        color_reserve = GREEN if net_reserve >= 0 else YELLOW
-        
-        print(f" {WHITE}TOTAL ACCUMULATED INFLOW  : {GREEN}{format_rp(total_inflow)}{RESET}")
-        print(f" {WHITE}TOTAL ACCUMULATED OUTFLOW : {YELLOW}{format_rp(total_outflow)}{RESET}")
-        print(f" {WHITE}NET LIQUIDITY RESERVE     : {color_reserve}{format_rp(net_reserve)}{RESET}")
-        print(f"{GREEN}└───────────────────────────────────────────────────────────────────────────────────┘{RESET}")
-        
-    conn.close()
-    input(f"\n{WHITE}End of archive. Press Enter to return to mainframe...{RESET}")
+    render_cash_flow_structure()
+    input(f"\n{WHITE}End of structural cash archive trace. Press Enter to return...{RESET}")
 
 def menu_debt():
     while True:
@@ -603,7 +675,7 @@ def render_debt_structure():
     color_net = GREEN if net_liability <= 0 else YELLOW
     print(f"  {color_net}[ REMAINING OUTSTANDING DEBT: {format_rp(net_liability)} ]{RESET}")
     
-    # UI Component: Core Receivable Blueprint (Parallel Arrow Structure)
+    # UI Component: Core Receivable Blueprint
     print(f"{GREEN}─────────────────────────────────────────────────────────────────────────────────────────────{RESET}")
     print(f" {WHITE}{BOLD}RECEIVABLE & ASSET MATRIX BLUEPRINT{RESET}")
     print(f"{GREEN}─────────────────────────────────────────────────────────────────────────────────────────────{RESET}")
@@ -650,7 +722,7 @@ def render_debt_structure():
             else:
                 print(f"  {WHITE}Creditor: {cred.upper():<15} ──► {CYAN}Overpaid/Surplus  : {format_rp(abs(balance))}{RESET}")
 
-    # NEW SYSTEM EXPANSION: Receivables Data & Individual Tracking Output
+    # Receivables Data & Individual Tracking Output
     print(f"\n{GREEN}{BOLD}[ OUTSTANDING RECEIVABLE RECORDED (Prefix: d) ]{RESET}")
     if not receivables:
         print(f"  {WHITE}No receivable entries found.{RESET}")
